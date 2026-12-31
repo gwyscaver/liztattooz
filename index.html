@@ -2240,24 +2240,32 @@
 
       // Send email notification via EmailJS first, so the booking row
       // can record whether Liz actually got the email (email_sent flag).
+      const emailParams = {
+        first_name: firstName,
+        last_name: lastName,
+        email: email || 'Not provided',
+        phone: phone || 'Not provided',
+        contact_pref: contactPref === 'email' ? 'Email' : 'Text',
+        returning_client: returningClient ? 'Yes' : 'No',
+        piece: piece || 'Not specified',
+        budget: budget,
+        placement: placement || 'Not specified',
+        message: 'Budget: ' + budget + (message ? '\n' + message : ''),
+        reference_image: imageUrl || 'No image uploaded'
+      };
       let emailOk = false;
       try {
-        await emailjs.send('service_l9dhlxw', 'template_vkjbld6', {
-          first_name: firstName,
-          last_name: lastName,
-          email: email || 'Not provided',
-          phone: phone || 'Not provided',
-          contact_pref: contactPref === 'email' ? 'Email' : 'Text',
-          returning_client: returningClient ? 'Yes' : 'No',
-          piece: piece || 'Not specified',
-          budget: budget,
-          placement: placement || 'Not specified',
-          message: 'Budget: ' + budget + (message ? '\n' + message : ''),
-          reference_image: imageUrl || 'No image uploaded'
-        });
+        await emailjs.send('service_l9dhlxw', 'template_vkjbld6', emailParams);
         emailOk = true;
       } catch (err) {
         console.error('EmailJS error:', err);
+        // Alert the site admin through a separate minimal template that
+        // doesn't share the main template's From/To config.
+        try {
+          await emailjs.send('service_l9dhlxw', 'template_cbxaaiy', emailParams);
+        } catch (err2) {
+          console.error('Fallback alert error:', err2);
+        }
       }
 
       // Save to Supabase
