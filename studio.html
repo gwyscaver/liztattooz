@@ -235,12 +235,20 @@
         lines.push(`Budget: ${b.budget || '—'}` + (b.returning_client ? ' · Returning client' : ''));
         if (b.placement) lines.push(`Placement: ${b.placement}`);
         meta.append(...lines.flatMap((t, i) => i ? [document.createElement('br'), t] : [t]));
-        if (b.reference_image_url) {
+        // Only link reference images that live in this project's storage —
+        // the bookings table is publicly writable, so the URL is untrusted.
+        let safeRefUrl = null;
+        try {
+          const u = new URL(b.reference_image_url);
+          if (u.protocol === 'https:' && u.origin === new URL(SUPABASE_URL).origin
+              && u.pathname.startsWith('/storage/v1/object/public/reference-images/')) safeRefUrl = u.href;
+        } catch {}
+        if (safeRefUrl) {
           meta.appendChild(document.createElement('br'));
           const a = document.createElement('a');
-          a.href = b.reference_image_url;
+          a.href = safeRefUrl;
           a.target = '_blank';
-          a.rel = 'noopener';
+          a.rel = 'noopener noreferrer';
           a.textContent = 'Reference image';
           meta.appendChild(a);
         }
