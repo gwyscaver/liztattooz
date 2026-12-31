@@ -62,6 +62,19 @@
     .item-actions { display: flex; gap: 6px; flex: 0 0 auto; }
     .signed-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; font-size: 0.82rem; color: var(--warm-gray); }
     .empty { color: var(--warm-gray); font-size: 0.9rem; padding: 8px 0; }
+    .booking { padding: 14px 0; border-bottom: 1px solid var(--dark-border); }
+    .booking:last-child { border-bottom: none; }
+    .booking .who { color: var(--cream); font-size: 0.95rem; font-weight: 600; }
+    .booking .meta { color: var(--warm-gray); font-size: 0.78rem; margin-top: 2px; line-height: 1.6; word-break: break-word; }
+    .booking .meta a { color: var(--olive-bright); }
+    .badge-fail {
+      display: inline-block; margin-left: 8px; padding: 2px 8px; font-size: 0.65rem;
+      letter-spacing: 1px; text-transform: uppercase; color: var(--white);
+      background: var(--danger); vertical-align: middle;
+    }
+    .booking details { margin-top: 6px; }
+    .booking summary { cursor: pointer; color: var(--olive-bright); font-size: 0.78rem; }
+    .booking details p { color: var(--cream); font-size: 0.85rem; line-height: 1.6; margin-top: 8px; white-space: pre-wrap; word-break: break-word; }
     a.back { color: var(--olive-bright); font-size: 0.8rem; text-decoration: none; }
   </style>
 </head>
@@ -107,6 +120,12 @@
         <label>Current gallery <span id="countLabel" style="color:var(--olive-bright)"></span></label>
         <p class="hint" style="margin-bottom:14px">Use ↑ / ↓ to reorder how they appear on the site (top = shown first).</p>
         <div id="list"></div>
+      </div>
+
+      <div class="card">
+        <label>Booking requests <span id="bookingCount" style="color:var(--olive-bright)"></span></label>
+        <p class="hint" style="margin-bottom:14px">Newest first. A red tag means the email notification didn't send — reply to these from here.</p>
+        <div id="bookingsList"></div>
       </div>
 
       <a class="back" href="/">← Back to site</a>
@@ -171,6 +190,75 @@
       $('whoami').textContent = session.user.email;
       show($('appCard'));
       loadList();
+      loadBookings();
+    }
+
+    // ── Booking requests ──
+    async function loadBookings() {
+      const listEl = $('bookingsList');
+      const { data, error } = await sb
+        .from('bookings')
+        .select('created_at, first_name, last_name, email, phone, contact_preference, returning_client, piece, budget, placement, message, reference_image_url, email_sent')
+        .order('created_at', { ascending: false })
+        .limit(50);
+      if (error) {
+        listEl.textContent = 'Could not load bookings: ' + error.message;
+        return;
+      }
+      $('bookingCount').textContent = data.length ? `(${data.length})` : '';
+      if (!data.length) {
+        listEl.innerHTML = '<p class="empty">No booking requests yet.</p>';
+        return;
+      }
+      listEl.replaceChildren(...data.map((b) => {
+        const row = document.createElement('div');
+        row.className = 'booking';
+
+        const who = document.createElement('div');
+        who.className = 'who';
+        who.textContent = `${b.first_name} ${b.last_name}`;
+        if (b.email_sent === false) {
+          const badge = document.createElement('span');
+          badge.className = 'badge-fail';
+          badge.textContent = 'email not sent';
+          who.appendChild(badge);
+        }
+
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        const date = new Date(b.created_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+        const lines = [date];
+        const contact = [];
+        if (b.email) contact.push(b.email);
+        if (b.phone) contact.push(b.phone);
+        if (contact.length) lines.push(contact.join(' · ') + (b.contact_preference ? ` (prefers ${b.contact_preference})` : ''));
+        lines.push(`Budget: ${b.budget || '—'}` + (b.returning_client ? ' · Returning client' : ''));
+        if (b.placement) lines.push(`Placement: ${b.placement}`);
+        meta.append(...lines.flatMap((t, i) => i ? [document.createElement('br'), t] : [t]));
+        if (b.reference_image_url) {
+          meta.appendChild(document.createElement('br'));
+          const a = document.createElement('a');
+          a.href = b.reference_image_url;
+          a.target = '_blank';
+          a.rel = 'noopener';
+          a.textContent = 'Reference image';
+          meta.appendChild(a);
+        }
+
+        row.append(who, meta);
+
+        const detailText = [b.piece, b.message].filter(Boolean).join('\n\n');
+        if (detailText) {
+          const det = document.createElement('details');
+          const sum = document.createElement('summary');
+          sum.textContent = 'Details';
+          const p = document.createElement('p');
+          p.textContent = detailText;
+          det.append(sum, p);
+          row.appendChild(det);
+        }
+        return row;
+      }));
     }
 
     // Reveal the dashboard the moment a valid Liz session lands (covers magic-link return)

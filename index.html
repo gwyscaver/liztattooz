@@ -2238,7 +2238,30 @@
         }
       }
 
+      // Send email notification via EmailJS first, so the booking row
+      // can record whether Liz actually got the email (email_sent flag).
+      let emailOk = false;
+      try {
+        await emailjs.send('service_l9dhlxw', 'template_vkjbld6', {
+          first_name: firstName,
+          last_name: lastName,
+          email: email || 'Not provided',
+          phone: phone || 'Not provided',
+          contact_pref: contactPref === 'email' ? 'Email' : 'Text',
+          returning_client: returningClient ? 'Yes' : 'No',
+          piece: piece || 'Not specified',
+          budget: budget,
+          placement: placement || 'Not specified',
+          message: 'Budget: ' + budget + (message ? '\n' + message : ''),
+          reference_image: imageUrl || 'No image uploaded'
+        });
+        emailOk = true;
+      } catch (err) {
+        console.error('EmailJS error:', err);
+      }
+
       // Save to Supabase
+      let savedOk = false;
       try {
         const res = await fetch(`${SUPABASE_URL}/rest/v1/bookings`, {
           method: 'POST',
@@ -2259,32 +2282,17 @@
             budget: budget,
             placement: placement || null,
             message: message || null,
-            reference_image_url: imageUrl
+            reference_image_url: imageUrl,
+            email_sent: emailOk
           })
         });
-
-        if (!res.ok) throw new Error('Failed to save booking');
+        savedOk = res.ok;
       } catch (err) {
         console.error('Supabase error:', err);
       }
 
-      // Send email notification via EmailJS
-      try {
-        await emailjs.send('service_l9dhlxw', 'template_vkjbld6', {
-          first_name: firstName,
-          last_name: lastName,
-          email: email || 'Not provided',
-          phone: phone || 'Not provided',
-          contact_pref: contactPref === 'email' ? 'Email' : 'Text',
-          returning_client: returningClient ? 'Yes' : 'No',
-          piece: piece || 'Not specified',
-          budget: budget,
-          placement: placement || 'Not specified',
-          message: 'Budget: ' + budget + (message ? '\n' + message : ''),
-          reference_image: imageUrl || 'No image uploaded'
-        });
-
-        // Show success message
+      if (savedOk || emailOk) {
+        // The request reached Liz at least one way — show success.
         const form = document.getElementById('bookingForm');
         const success = document.createElement('div');
         success.className = 'form-success';
@@ -2294,8 +2302,7 @@
         p.textContent = `Thanks ${firstName} — Liz will be in touch via ${contactPref === 'email' ? 'email' : 'text'} soon.`;
         success.append(h4, p);
         form.replaceChildren(success);
-      } catch (err) {
-        console.error('EmailJS error:', err);
+      } else {
         submitBtn.textContent = originalText;
         submitBtn.disabled = false;
         alert('Something went wrong sending your request. Please try again or email Tattoosbylizzz@gmail.com directly.');
